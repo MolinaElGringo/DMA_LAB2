@@ -16,6 +16,10 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.MutableLiveData
 import androidx.recyclerview.widget.LinearLayoutManager
 import ch.heigvd.iict.dma.labo2.databinding.ActivityMainBinding
+import ch.heigvd.iict.dma.labo2.models.PersistentBeacon
+import org.altbeacon.beacon.BeaconManager
+import org.altbeacon.beacon.BeaconParser
+import org.altbeacon.beacon.Region
 
 
 class MainActivity : AppCompatActivity() {
@@ -34,6 +38,30 @@ class MainActivity : AppCompatActivity() {
 
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
+
+        // obtention du beacon manager
+        var bm = BeaconManager.getInstanceForApplication(this);
+        bm.beaconParsers.add(BeaconParser().setBeaconLayout("m:2-3=0215,i:4-19,i:20-21,i:22-23,p:24-24"))
+
+        permissionsGranted.observe(this) { granted ->
+            if(granted) {
+                var region = Region("all-beacons-region", null, null, null)
+                bm.addRangeNotifier { beacons, _ ->
+                    val persistentBeacons = beacons.map { beacon ->
+                        PersistentBeacon(
+                            major = beacon.id2.toInt(),
+                            minor = beacon.id3.toInt(),
+                            uuid = beacon.id1.toUuid(),
+                            rssi = beacon.rssi,
+                            txPower = beacon.txPower,
+                            distance = beacon.distance
+                        )
+                    }
+                    beaconsViewModel.updateBeacons(persistentBeacons)
+                }
+                bm.startRangingBeacons(region)
+            }
+        }
 
         // comme edge2edge est activé, l'application doit garder un espace suffisant pour la barre système
         ViewCompat.setOnApplyWindowInsetsListener(binding.main) { v, insets ->
@@ -73,9 +101,10 @@ class MainActivity : AppCompatActivity() {
         binding.beaconsList.layoutManager = LinearLayoutManager(this, LinearLayoutManager.VERTICAL, false)
 
         // update views
-        beaconsViewModel.closestBeacon.observe(this) {beacon ->
-            if(beacon != null) {
-                binding.location.text = "TODO"
+        beaconsViewModel.currentLocation.observe(this) { location ->
+            val beacon = beaconsViewModel.closestBeacon.value
+            if (beacon != null && location != null) {
+                binding.location.text = "${beacon.major} - ${beacon.minor} (${String.format("%.2f", beacon.distance)} m.)\n$location"
             } else {
                 binding.location.text = getString(R.string.no_beacons)
             }

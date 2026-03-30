@@ -11,6 +11,12 @@ class BeaconsViewModel : ViewModel() {
 
     private val _nearbyBeacons = MutableLiveData(mutableListOf<PersistentBeacon>())
 
+    private val beaconLocations = mapOf(
+        39 to "Chambre",
+        70 to "Toilette",
+        96 to "Salon"
+    )
+
     /*
      *  Remarque
      *  Il est important que le contenu de la LiveData nearbyBeacons, écoutée par l'interface
@@ -33,6 +39,29 @@ class BeaconsViewModel : ViewModel() {
     val nearbyBeacons : LiveData<List<PersistentBeacon>> = _nearbyBeacons.map { l -> l.toList().map { el -> el.copy() } }
 
     private val _closestBeacon = MutableLiveData<PersistentBeacon?>(null)
+
     val closestBeacon : LiveData<PersistentBeacon?> get() = _closestBeacon
+
+    val currentLocation : LiveData<String?> = _closestBeacon.map { beacon ->
+        beacon?.let { beaconLocations[it.minor] }
+    }
+
+    fun updateBeacons(beacons : List<PersistentBeacon>) {
+
+        val filteredBeacons = beacons.filter { it.minor in beaconLocations.keys }
+        for (beacon in filteredBeacons) {
+            val major = beacon.major
+            val minor = beacon.minor
+            if(!_nearbyBeacons.value!!.any { it.major == major && it.minor == minor }) {
+                _nearbyBeacons.value!!.add(beacon)
+            } else {
+                val index = _nearbyBeacons.value!!.indexOfFirst { it.major == major && it.minor == minor }
+                val existingId = _nearbyBeacons.value!![index].id
+                _nearbyBeacons.value!![index] = beacon.copy(id = existingId)
+            }
+        }
+        _nearbyBeacons.postValue(_nearbyBeacons.value)
+        _closestBeacon.postValue(_nearbyBeacons.value!!.minByOrNull { it.distance })
+    }
 
 }
