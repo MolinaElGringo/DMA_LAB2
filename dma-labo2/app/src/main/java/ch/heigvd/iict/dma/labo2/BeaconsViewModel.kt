@@ -36,32 +36,51 @@ class BeaconsViewModel : ViewModel() {
      *  La solution présentée ici est de réaliser une projection d'une MutableList vers une List et
      *  une copie profonde de toutes les instances de PersistentBeacon qu'elle contient.
      */
-    val nearbyBeacons : LiveData<List<PersistentBeacon>> = _nearbyBeacons.map { l -> l.toList().map { el -> el.copy() } }
+    val nearbyBeacons: LiveData<List<PersistentBeacon>> = _nearbyBeacons.map { l ->
+        l.map { it.deepCopy() }
+    }
 
     private val _closestBeacon = MutableLiveData<PersistentBeacon?>(null)
+    val closestBeacon: LiveData<PersistentBeacon?> get() = _closestBeacon
 
-    val closestBeacon : LiveData<PersistentBeacon?> get() = _closestBeacon
-
-    val currentLocation : LiveData<String?> = _closestBeacon.map { beacon ->
+    val currentLocation: LiveData<String?> = _closestBeacon.map { beacon ->
         beacon?.let { beaconLocations[it.minor] }
     }
 
-    fun updateBeacons(beacons : List<PersistentBeacon>) {
+    companion object {
+        private const val BEACON_TIMEOUT_MS = 5000L
+        private const val HISTORY_SIZE = 5
+    }
+
+    fun updateBeacons(beacons: List<PersistentBeacon>) {
+        val now = System.currentTimeMillis()
+        val currentList = _nearbyBeacons.value ?: mutableListOf()
 
         val filteredBeacons = beacons.filter { it.minor in beaconLocations.keys }
+
         for (beacon in filteredBeacons) {
-            val major = beacon.major
-            val minor = beacon.minor
-            if(!_nearbyBeacons.value!!.any { it.major == major && it.minor == minor }) {
-                _nearbyBeacons.value!!.add(beacon)
+            val existing = currentList.find {
+                it.major == beacon.major && it.minor == beacon.minor
+            }
+            if (existing != null) {
+                existing.distanceHistory.addLast(beacon.distance)
+                if (existing.distanceHistory.size > HISTORY_SIZE) {
+                    existing.distanceHistory.removeFirst()
+                }
+                existing.distance = beacon.distance
+                existing.rssi = beacon.rssi
+                existing.lastSeen = now
             } else {
-                val index = _nearbyBeacons.value!!.indexOfFirst { it.major == major && it.minor == minor }
-                val existingId = _nearbyBeacons.value!![index].id
-                _nearbyBeacons.value!![index] = beacon.copy(id = existingId)
+                beacon.lastSeen = now
+                currentList.add(beacon)
             }
         }
-        _nearbyBeacons.postValue(_nearbyBeacons.value)
-        _closestBeacon.postValue(_nearbyBeacons.value!!.minByOrNull { it.distance })
+
+        // Supprime les balises non détectées depuis BEACON_TIMEOUT_MS
+        currentList.removeAll { now - it.lastSeen > BEACON_TIMEOUT_MS }
+
+        _nearbyBeacons.postValue(currentList)
+        _closestBeacon.postValue(currentList.minByOrNull { it.smoothedDistance() })
     }
 
 }

@@ -14,8 +14,10 @@ class BeaconsAdapter(_items : List<PersistentBeacon> = listOf())  :  RecyclerVie
 
     var items = listOf<PersistentBeacon>()
         set(value) {
-            val sortedNewItems = value.sortedByDescending { it.rssi }
-            val diffItems = DiffUtil.calculateDiff(PersistentBeaconDiffCallback(items, sortedNewItems))
+            val sortedNewItems = value.sortedBy { it.smoothedDistance() }
+            val diffItems = DiffUtil.calculateDiff(
+                PersistentBeaconDiffCallback(items, sortedNewItems)
+            )
             field = sortedNewItems
             diffItems.dispatchUpdatesTo(this)
         }
