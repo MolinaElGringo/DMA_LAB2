@@ -1,5 +1,7 @@
 # LAB 2 DMA
+
 ## Auteurs
+
 - Diaz Sebastian
 - Vuilleumier Thomas
 - Richard Aurélien

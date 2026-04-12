@@ -1,3 +1,5 @@
+// Autheurs: Diaz Sebastian, Vuilleumier Thomas, Richard Aurélien
+
 package ch.heigvd.iict.dma.labo2
 
 import android.Manifest
